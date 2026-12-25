@@ -302,6 +302,25 @@
             <span>Invert light / dark</span>
           </label>
         </section>
+
+        <!-- 5. Optional Opt-In Research Contribution -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Research Study (Opt-In)</h2>
+            <span class="hint">Optional</span>
+          </div>
+          <p class="research-note">
+            Help improve white-dash photo accuracy! Nothing is sent unless you explicitly check consent and click Submit below.
+          </p>
+          <label class="toggle-row">
+            <input id="researchConsentToggle" type="checkbox" />
+            <span>I consent to submit this photo, dash art, and song choice for research</span>
+          </label>
+          <button id="researchSubmitBtn" class="btn btn-secondary" type="button" disabled>
+            Submit for Research
+          </button>
+          <div id="researchStatus" class="song-status hidden"></div>
+        </section>
       </aside>
 
       <!-- Right Stage: Live Terminal Preview + Music Sticker + Command Dock -->

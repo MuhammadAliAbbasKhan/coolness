@@ -1,5 +1,6 @@
 import { computeSampleDimensions, detectFarPhoto, renderPixels } from './lib/renderer.mjs';
 import { extractWaveform, formatTime, generatePresetTrack } from './music.js';
+import { RESEARCH_ENDPOINT } from './config.js';
 
 const state = {
   image: null,
@@ -139,6 +140,9 @@ const els = {
   copyCmdBtn: document.getElementById('copyCmdBtn'),
   downloadShBtn: document.getElementById('downloadShBtn'),
   downloadTxtBtn: document.getElementById('downloadTxtBtn'),
+  researchConsentToggle: document.getElementById('researchConsentToggle'),
+  researchSubmitBtn: document.getElementById('researchSubmitBtn'),
+  researchStatus: document.getElementById('researchStatus'),
   toast: document.getElementById('toast'),
 };
 
@@ -1513,6 +1517,57 @@ els.downloadTxtBtn.addEventListener('click', () => {
 });
 
 els.openTerminalBtn.addEventListener('click', openInLaptopTerminal);
+
+// Explicit Opt-In Research Submission (never sends anything unless user checks consent AND clicks Submit)
+els.researchConsentToggle.addEventListener('change', () => {
+  els.researchSubmitBtn.disabled = !els.researchConsentToggle.checked;
+});
+
+els.researchSubmitBtn.addEventListener('click', async () => {
+  if (!els.researchConsentToggle.checked || !state.lastResult || !state.image) return;
+
+  const endpoint = RESEARCH_ENDPOINT || (state.serverOnline ? '/api/research/submit' : '');
+  if (!endpoint) {
+    els.researchStatus.textContent = 'No research endpoint configured yet (set RESEARCH_ENDPOINT in public/config.js).';
+    els.researchStatus.classList.remove('hidden');
+    return;
+  }
+
+  els.researchSubmitBtn.disabled = true;
+  els.researchStatus.textContent = 'Submitting consented sample…';
+  els.researchStatus.classList.remove('hidden');
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        consent: true,
+        imageName: state.imageName,
+        isFarPhoto: Boolean(state.farInfo?.isFar),
+        settings: getCurrentRenderOpts(),
+        plainArt: state.lastResult.plain,
+        photoDataUrl: getCompactSourceDataUrl(),
+        music: state.music ? {
+          title: state.music.title,
+          artist: state.music.artist,
+          startSec: state.music.startSec,
+          durationSec: state.music.clipDur,
+          previewUrl: state.music.previewUrl || '',
+        } : null,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+    els.researchStatus.textContent = `Submitted! Thank you for contributing (ID: ${data.id || 'saved'}).`;
+    els.researchConsentToggle.checked = false;
+    showToast('Consented research sample saved!');
+  } catch (err) {
+    els.researchStatus.textContent = `Could not submit: ${err.message}`;
+    els.researchSubmitBtn.disabled = !els.researchConsentToggle.checked;
+  }
+});
 
 // Boot
 await checkServerHealth();

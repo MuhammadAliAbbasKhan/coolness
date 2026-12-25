@@ -1101,3 +1101,11 @@ input[type="range"] {
 .local-songs {
   max-height: 210px;
 }
+
+/* Opt-In Research Panel */
+.research-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
