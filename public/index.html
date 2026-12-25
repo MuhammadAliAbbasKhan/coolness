@@ -20,11 +20,12 @@
       <div class="topbar-actions">
         <span id="serverStatus" class="status-pill status-offline" title="Connection to local coolness server">
           <span class="dot"></span>
-          <span class="status-label">Checking server…</span>
+          <span class="status-label">Checking…</span>
         </span>
         <button id="uploadBtnTop" class="btn btn-secondary" type="button">Upload Photo</button>
-        <button id="openTerminalBtn" class="btn btn-primary" type="button" disabled title="Opens your laptop terminal, plays your chosen song, and draws this photo with white dashes from top to bottom">
-          ▶ Draw in Laptop Terminal
+        <button id="downloadPngTopBtn" class="btn btn-primary" type="button">⬇ Download Photo</button>
+        <button id="openTerminalBtn" class="btn btn-secondary" type="button" disabled title="Opens your laptop terminal, plays your chosen song, and draws this photo with white dashes from top to bottom">
+          ▶ Laptop Terminal
         </button>
       </div>
     </header>
@@ -302,25 +303,6 @@
             <span>Invert light / dark</span>
           </label>
         </section>
-
-        <!-- 5. Optional Opt-In Research Contribution -->
-        <section class="panel">
-          <div class="panel-header">
-            <h2>Research Study (Opt-In)</h2>
-            <span class="hint">Optional</span>
-          </div>
-          <p class="research-note">
-            Help improve white-dash photo accuracy! Nothing is sent unless you explicitly check consent and click Submit below.
-          </p>
-          <label class="toggle-row">
-            <input id="researchConsentToggle" type="checkbox" />
-            <span>I consent to submit this photo, dash art, and song choice for research</span>
-          </label>
-          <button id="researchSubmitBtn" class="btn btn-secondary" type="button" disabled>
-            Submit for Research
-          </button>
-          <div id="researchStatus" class="song-status hidden"></div>
-        </section>
       </aside>
 
       <!-- Right Stage: Live Terminal Preview + Music Sticker + Command Dock -->
@@ -376,9 +358,13 @@
           <div class="cmd-box-row">
             <pre id="commandPreview" class="cmd-code">Loading…</pre>
             <div class="cmd-actions">
-              <button id="copyCmdBtn" class="btn btn-primary" type="button">Copy Command</button>
-              <button id="downloadShBtn" class="btn btn-secondary" type="button">Download .sh</button>
-              <button id="downloadTxtBtn" class="btn btn-secondary" type="button">Save .txt</button>
+              <button id="downloadPngBtn" class="btn btn-primary" type="button">⬇ Download Photo (PNG)</button>
+              <button id="sharePhotoBtn" class="btn btn-secondary hidden" type="button">↗ Save / Share Photo</button>
+              <button id="copyCmdBtn" class="btn btn-secondary" type="button">Copy Terminal Cmd</button>
+              <div class="cmd-mini-row">
+                <button id="downloadShBtn" class="btn btn-secondary btn-sm" type="button">Download .sh</button>
+                <button id="downloadTxtBtn" class="btn btn-secondary btn-sm" type="button">Save .txt</button>
+              </div>
             </div>
           </div>
           <div id="cmdHint" class="cmd-hint">

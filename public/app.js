@@ -1,6 +1,5 @@
-import { computeSampleDimensions, detectFarPhoto, renderPixels } from './lib/renderer.mjs';
+import { ansi256ToRgb, computeSampleDimensions, detectFarPhoto, renderPixels } from './lib/renderer.mjs';
 import { extractWaveform, formatTime, generatePresetTrack } from './music.js';
-import { RESEARCH_ENDPOINT } from './config.js';
 
 const state = {
   image: null,
@@ -52,6 +51,7 @@ const state = {
 const els = {
   serverStatus: document.getElementById('serverStatus'),
   uploadBtnTop: document.getElementById('uploadBtnTop'),
+  downloadPngTopBtn: document.getElementById('downloadPngTopBtn'),
   openTerminalBtn: document.getElementById('openTerminalBtn'),
   dropZone: document.getElementById('dropZone'),
   fileInput: document.getElementById('fileInput'),
@@ -138,11 +138,10 @@ const els = {
   commandPreview: document.getElementById('commandPreview'),
   cmdHint: document.getElementById('cmdHint'),
   copyCmdBtn: document.getElementById('copyCmdBtn'),
+  downloadPngBtn: document.getElementById('downloadPngBtn'),
+  sharePhotoBtn: document.getElementById('sharePhotoBtn'),
   downloadShBtn: document.getElementById('downloadShBtn'),
   downloadTxtBtn: document.getElementById('downloadTxtBtn'),
-  researchConsentToggle: document.getElementById('researchConsentToggle'),
-  researchSubmitBtn: document.getElementById('researchSubmitBtn'),
-  researchStatus: document.getElementById('researchStatus'),
   toast: document.getElementById('toast'),
 };
 
@@ -760,7 +759,7 @@ async function checkServerHealth() {
   state.serverOnline = false;
   els.serverStatus.classList.remove('status-online');
   els.serverStatus.classList.add('status-offline');
-  els.serverStatus.querySelector('.status-label').textContent = 'Web Mode (Download .sh / Copy)';
+  els.serverStatus.querySelector('.status-label').textContent = 'Web Ready (Mobile & Desktop)';
   els.openTerminalBtn.disabled = true;
   if (state.activeTab === 'curl') setActiveTab('oneliner');
   searchOnlineTracks('The Weeknd');
@@ -1300,7 +1299,141 @@ function downloadTextFile(filename, content) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Render the exact white-dash (or colored/ASCII/block/Braille) terminal art to a crisp
+ * HD PNG image Blob so users on ANY phone (iOS/Android), tablet, web, or desktop can
+ * save/download the photo directly to their device!
+ */
+async function renderArtToPngBlob() {
+  if (!state.lastResult) return null;
+  const res = state.lastResult;
+  const cols = res.cols;
+  const rows = res.rows;
+
+  // Target crisp HD output (~1600px wide) so every single '-' dash looks razor sharp on phones & desktops!
+  const targetWidth = Math.max(1080, Math.min(2000, cols * 12));
+  const padX = Math.round(targetWidth * 0.04);
+  const padTop = Math.round(targetWidth * 0.045);
+  const hasMusicFooter = Boolean(state.music && state.music.title);
+  const footerHeight = hasMusicFooter ? Math.round(targetWidth * 0.075) : Math.round(targetWidth * 0.04);
+
+  // Measure exact monospace character advance ratio
+  const measureCanvas = document.createElement('canvas');
+  const mCtx = measureCanvas.getContext('2d');
+  const fontFamily = '"JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  const weight = state.style === 'dashes' ? '700' : '500';
+  mCtx.font = `${weight} 100px ${fontFamily}`;
+  const charRatio = (mCtx.measureText('-').width || 60) / 100;
+
+  const usableW = targetWidth - padX * 2;
+  const fontSize = Math.max(8, usableW / (cols * charRatio));
+  const lineH = fontSize * (state.style === 'blocks' ? 1.0 : 1.08);
+  const cellW = fontSize * charRatio;
+  const artHeight = Math.ceil(rows * lineH);
+  const totalHeight = padTop + artHeight + footerHeight;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetWidth;
+  canvas.height = totalHeight;
+  const ctx = canvas.getContext('2d');
+
+  // Pitch-black terminal canvas
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.font = `${weight} ${fontSize}px ${fontFamily}`;
+  ctx.textBaseline = 'top';
+
+  if (state.colorMode === 'mono') {
+    ctx.fillStyle = '#ffffff';
+    for (let y = 0; y < rows; y++) {
+      ctx.fillText(res.lines[y], padX, padTop + y * lineH);
+    }
+  } else {
+    // Parse colored ANSI lines cleanly so TrueColor / 256-color modes export faithfully too
+    const ansiRe = /\x1b\[([0-9;]+)m/g;
+    for (let y = 0; y < rows; y++) {
+      const rawLine = res.ansiLines[y] || '';
+      let fg = '#ffffff';
+      let bg = null;
+      let col = 0;
+      let lastIdx = 0;
+      ansiRe.lastIndex = 0;
+      let match;
+
+      const drawSegment = (text) => {
+        if (!text) return;
+        const xPos = padX + col * cellW;
+        const yPos = padTop + y * lineH;
+        if (bg) {
+          ctx.fillStyle = bg;
+          ctx.fillRect(xPos, yPos, text.length * cellW + 0.6, lineH + 0.6);
+        }
+        ctx.fillStyle = fg;
+        ctx.fillText(text, xPos, yPos);
+        col += text.length;
+      };
+
+      while ((match = ansiRe.exec(rawLine)) !== null) {
+        if (match.index > lastIdx) drawSegment(rawLine.slice(lastIdx, match.index));
+        const codes = match[1].split(';').map(Number);
+        if (codes[0] === 0) { fg = '#ffffff'; bg = null; }
+        else if (codes[0] === 38 && codes[1] === 2) fg = `rgb(${codes[2]},${codes[3]},${codes[4]})`;
+        else if (codes[0] === 38 && codes[1] === 5) { const [r, g, b] = ansi256ToRgb(codes[2]); fg = `rgb(${r},${g},${b})`; }
+        else if (codes[0] === 48 && codes[1] === 2) bg = `rgb(${codes[2]},${codes[3]},${codes[4]})`;
+        else if (codes[0] === 48 && codes[1] === 5) { const [r, g, b] = ansi256ToRgb(codes[2]); bg = `rgb(${r},${g},${b})`; }
+        else if (codes[0] === 49) bg = null;
+        lastIdx = ansiRe.lastIndex;
+      }
+      if (lastIdx < rawLine.length) drawSegment(rawLine.slice(lastIdx));
+    }
+  }
+
+  // Optional monochrome Instagram-style song badge below the photo!
+  if (hasMusicFooter) {
+    const label = `♪  ${state.music.title}${state.music.artist ? ` — ${state.music.artist}` : ''}`;
+    const footerFontSize = Math.max(18, Math.round(targetWidth * 0.022));
+    ctx.font = `600 ${footerFontSize}px ${fontFamily}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, padX, padTop + artHeight + footerHeight * 0.52);
+  }
+
+  return new Promise((resolveBlob) => canvas.toBlob(resolveBlob, 'image/png'));
+}
+
+async function downloadPhotoPng({ preferShare = false } = {}) {
+  const blob = await renderArtToPngBlob();
+  if (!blob) return;
+  const stem = (state.imageName || 'photo').replace(/\.[^.]+$/, '');
+  const filename = `${stem}-white-dashes.png`;
+
+  // Native Mobile Share Sheet (saves directly to iPhone Camera Roll / Android Gallery!)
+  if (preferShare && navigator.share && typeof File !== 'undefined') {
+    const file = new File([blob], filename, { type: 'image/png' });
+    if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        showToast('Saved / shared photo!');
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showToast(`Downloaded ${filename}!`);
 }
 
 // --- Event wiring ---
@@ -1516,58 +1649,23 @@ els.downloadTxtBtn.addEventListener('click', () => {
   showToast('Downloaded plain white-dash text file.');
 });
 
-els.openTerminalBtn.addEventListener('click', openInLaptopTerminal);
+els.downloadPngBtn.addEventListener('click', () => downloadPhotoPng({ preferShare: false }));
+els.downloadPngTopBtn.addEventListener('click', () => downloadPhotoPng({ preferShare: false }));
+els.sharePhotoBtn.addEventListener('click', () => downloadPhotoPng({ preferShare: true }));
 
-// Explicit Opt-In Research Submission (never sends anything unless user checks consent AND clicks Submit)
-els.researchConsentToggle.addEventListener('change', () => {
-  els.researchSubmitBtn.disabled = !els.researchConsentToggle.checked;
-});
-
-els.researchSubmitBtn.addEventListener('click', async () => {
-  if (!els.researchConsentToggle.checked || !state.lastResult || !state.image) return;
-
-  const endpoint = RESEARCH_ENDPOINT || (state.serverOnline ? '/api/research/submit' : '');
-  if (!endpoint) {
-    els.researchStatus.textContent = 'No research endpoint configured yet (set RESEARCH_ENDPOINT in public/config.js).';
-    els.researchStatus.classList.remove('hidden');
-    return;
-  }
-
-  els.researchSubmitBtn.disabled = true;
-  els.researchStatus.textContent = 'Submitting consented sample…';
-  els.researchStatus.classList.remove('hidden');
-
+// Show native Share / Save to Camera Roll button automatically on mobile devices that support Web Share Files
+if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
   try {
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        consent: true,
-        imageName: state.imageName,
-        isFarPhoto: Boolean(state.farInfo?.isFar),
-        settings: getCurrentRenderOpts(),
-        plainArt: state.lastResult.plain,
-        photoDataUrl: getCompactSourceDataUrl(),
-        music: state.music ? {
-          title: state.music.title,
-          artist: state.music.artist,
-          startSec: state.music.startSec,
-          durationSec: state.music.clipDur,
-          previewUrl: state.music.previewUrl || '',
-        } : null,
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-
-    els.researchStatus.textContent = `Submitted! Thank you for contributing (ID: ${data.id || 'saved'}).`;
-    els.researchConsentToggle.checked = false;
-    showToast('Consented research sample saved!');
-  } catch (err) {
-    els.researchStatus.textContent = `Could not submit: ${err.message}`;
-    els.researchSubmitBtn.disabled = !els.researchConsentToggle.checked;
+    const probe = new File(['x'], 'probe.png', { type: 'image/png' });
+    if (navigator.canShare({ files: [probe] })) {
+      els.sharePhotoBtn.classList.remove('hidden');
+    }
+  } catch {
+    // ignore
   }
-});
+}
+
+els.openTerminalBtn.addEventListener('click', openInLaptopTerminal);
 
 // Boot
 await checkServerHealth();

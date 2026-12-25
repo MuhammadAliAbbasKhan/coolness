@@ -3,6 +3,5 @@ node_modules/
 *.log
 /tmp/
 _site/
-research-data/
 .env
 .env.*

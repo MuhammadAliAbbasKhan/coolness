@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { readFile, writeFile, chmod, readdir, stat, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, chmod, readdir, stat } from 'node:fs/promises';
 import { basename, extname, normalize, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
@@ -547,42 +547,6 @@ const server = createServer(async (req, res) => {
         sendJson(res, 422, { error: `Could not decode image: ${err.message}` });
       }
       return;
-    }
-
-    // Opt-in local research submission storage (gitignored ./research-data/)
-    if (req.method === 'POST' && pathname === '/api/research/submit') {
-      const body = await readJsonBody(req);
-      if (body.consent !== true) {
-        return sendJson(res, 400, { error: 'Explicit user consent is required.' });
-      }
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const rand = randomBytes(4).toString('hex');
-      const id = `${stamp}_${rand}`;
-      const dir = resolve(__dirname, 'research-data', id);
-      await mkdir(dir, { recursive: true });
-
-      const meta = {
-        id,
-        submittedAt: new Date().toISOString(),
-        consentGiven: true,
-        imageName: String(body.imageName || 'photo').slice(0, 120),
-        isFarPhoto: Boolean(body.isFarPhoto),
-        settings: body.settings || {},
-        music: body.music || null,
-      };
-      await writeFile(resolve(dir, 'meta.json'), JSON.stringify(meta, null, 2) + '\n', 'utf8');
-
-      if (typeof body.plainArt === 'string' && body.plainArt.length > 0) {
-        await writeFile(resolve(dir, 'art.txt'), body.plainArt, 'utf8');
-      }
-      if (typeof body.photoDataUrl === 'string' && body.photoDataUrl.startsWith('data:image/')) {
-        const match = /^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i.exec(body.photoDataUrl);
-        if (match) {
-          const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
-          await writeFile(resolve(dir, `photo.${ext}`), Buffer.from(match[2], 'base64'));
-        }
-      }
-      return sendJson(res, 200, { ok: true, id, savedTo: dir });
     }
 
     // Store art + compact source image (for resize-proof live terminal fitting!) + favorite song
