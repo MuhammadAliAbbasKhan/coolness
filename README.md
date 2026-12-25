@@ -12,7 +12,7 @@ Turn any photo into stark pure-white `-` terminal art that draws from **top to b
 ## Run Locally (Full Laptop Terminal + HEIC Support)
 
 ```bash
-git clone https://github.com/<your-username>/coolness.git
+git clone https://github.com/MuhammadAliAbbasKhan/coolness.git
 cd coolness
 node server.mjs
 ```
@@ -32,8 +32,6 @@ Open **http://127.0.0.1:4321**, drop any photo (PNG, JPG, WebP, or iPhone `.HEIC
 ./bin/coolness photo.jpg --cmd
 ```
 
-## Deploy Free on GitHub Pages
-This repo includes `.github/workflows/pages.yml`. Once pushed to GitHub:
-1. Go to **Settings → Pages → Build and deployment → Source → GitHub Actions**.
-2. Your live site deploys automatically to `https://<your-username>.github.io/coolness/`.
-3. Anyone can upload their photo, pick their favorite song online, and download their runnable `.sh` script or `.txt` art directly from the site.
+## Live Web App (GitHub Pages)
+- **Live Site:** https://muhammadaliabbaskhan.github.io/coolness/
+- Anyone can upload their photo, pick their favorite song online, and download their runnable `.sh` script or `.txt` art directly from the site.
