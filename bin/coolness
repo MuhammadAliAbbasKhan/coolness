@@ -1,0 +1,187 @@
+#!/usr/bin/env node
+import { writeFileSync, chmodSync } from 'node:fs';
+import { resolve, basename } from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { decodeImageToRgb } from '../lib/decode.mjs';
+import { renderPixels } from '../lib/renderer.mjs';
+import { buildOneLiner, buildShellScript } from '../lib/commands.mjs';
+
+const __dirname = fileURLToPath(new URL('.', import.meta.url));
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function printHelp() {
+  console.log(`
+coolness — Draw any photo in the terminal with pure white '-' dashes from top to bottom
+
+USAGE:
+  coolness <image> [options]     Draw photo in the terminal (pure white '-', top-to-bottom)
+  coolness --ui [--port 4321]    Launch the interactive Web UI studio
+
+OPTIONS:
+  -s, --style <mode>         dashes (default) | ascii | blocks | braille
+  -w, --width <cols>         Output width in columns (default: 156, or 'fit')
+  -c, --color <mode>         mono (default: pure white, no color) | truecolor | 256
+      --dither <mode>        portrait (default: sharp facial features) | contour | sketch | atkinson | floyd | threshold
+      --detail <0-100>       Facial feature detail (default: 78)
+      --threshold <40-210>   White dash density cutoff (default: 112)
+      --dash-style <mode>    strict ('-', default) | heavy ('━') | strokes (' ·-=━')
+      --delay <ms>           Top-to-bottom draw speed in ms/line (default: 20, 0 = instant)
+      --instant              Draw immediately with no top-to-bottom animation
+      --song <audio-file>    Play your favorite song while drawing top-to-bottom
+      --song-start <sec>     Start time in seconds for the favorite song clip (default: 0)
+      --song-dur <sec>       Clip duration in seconds (default: 30, 0 = full song)
+      --brightness <-100..100>
+      --contrast <-100..100>
+      --invert               Invert light/dark
+      --cmd                  Print a copyable self-contained one-liner terminal command
+  -o, --out <file.sh>        Save a runnable shell script (.sh) or plain text (.txt)
+  -h, --help                 Show this help message
+
+EXAMPLES:
+  coolness photo.jpg                              # Pure white '-' portrait, drawn top to bottom
+  coolness photo.jpg --dither sketch              # Pure white '-' line sketch portrait
+  coolness photo.jpg --dash-style strokes         # Pure white dash strokes (' ·-=━')
+  coolness photo.jpg --cmd                        # Generate pasteable terminal one-liner
+  coolness --ui                                   # Launch Web UI studio
+`.trim());
+}
+
+function parseArgs(argv) {
+  const opts = {
+    image: null,
+    ui: false,
+    port: 4321,
+    style: 'dashes',
+    width: 156,
+    colorMode: 'mono',
+    dashStyle: 'strict',
+    ditherMode: 'portrait',
+    detail: 78,
+    threshold: 112,
+    asciiRamp: 'standard',
+    brightness: 0,
+    contrast: 10,
+    saturation: 0,
+    invert: false,
+    delay: 20,
+    song: null,
+    songStart: 0,
+    songDur: 30,
+    cmd: false,
+    out: null,
+    help: false,
+  };
+
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-h' || a === '--help') { opts.help = true; continue; }
+    if (a === '--ui' || a === 'ui') { opts.ui = true; continue; }
+    if (a === '--port') { opts.port = Number(argv[++i]) || 4321; continue; }
+    if (a === '-s' || a === '--style') { opts.style = argv[++i] || 'dashes'; continue; }
+    if (a === '-w' || a === '--width') {
+      const val = argv[++i];
+      if (val === 'fit') {
+        opts.width = Math.max(40, (process.stdout.columns || 132) - 2);
+      } else {
+        opts.width = Number(val) || 132;
+      }
+      continue;
+    }
+    if (a === '-c' || a === '--color') { opts.colorMode = argv[++i] || 'mono'; continue; }
+    if (a === '--dash-style') { opts.dashStyle = argv[++i] || 'strict'; continue; }
+    if (a === '--dither') { opts.ditherMode = argv[++i] || 'portrait'; continue; }
+    if (a === '--detail' || a === '--sharpness') { opts.detail = Number(argv[++i]) || 75; continue; }
+    if (a === '--threshold') { opts.threshold = Number(argv[++i]) || 115; continue; }
+    if (a === '--ascii-ramp') { opts.asciiRamp = argv[++i] || 'standard'; continue; }
+    if (a === '--brightness') { opts.brightness = Number(argv[++i]) || 0; continue; }
+    if (a === '--contrast') { opts.contrast = Number(argv[++i]) || 0; continue; }
+    if (a === '--saturation') { opts.saturation = Number(argv[++i]) || 0; continue; }
+    if (a === '--invert') { opts.invert = true; continue; }
+    if (a === '--delay') { opts.delay = Math.max(0, Number(argv[++i]) || 0); continue; }
+    if (a === '--instant') { opts.delay = 0; continue; }
+    if (a === '--song') { opts.song = argv[++i]; continue; }
+    if (a === '--song-start') { opts.songStart = Math.max(0, Number(argv[++i]) || 0); continue; }
+    if (a === '--song-dur') { opts.songDur = Math.max(0, Number(argv[++i]) || 0); continue; }
+    if (a === '--cmd') { opts.cmd = true; continue; }
+    if (a === '-o' || a === '--out') { opts.out = argv[++i]; continue; }
+    if (!a.startsWith('-') && !opts.image) {
+      opts.image = a;
+    }
+  }
+  return opts;
+}
+
+const opts = parseArgs(process.argv.slice(2));
+
+if (opts.help || (!opts.ui && !opts.image)) {
+  printHelp();
+  process.exit(opts.help ? 0 : 1);
+}
+
+if (opts.ui) {
+  const serverPath = resolve(__dirname, '..', 'server.mjs');
+  const child = spawn(process.execPath, [serverPath], {
+    stdio: 'inherit',
+    env: { ...process.env, PORT: String(opts.port) },
+  });
+  child.on('exit', (code) => process.exit(code ?? 0));
+} else {
+  try {
+    const { pixels, sampleW, sampleH } = decodeImageToRgb(opts.image, opts);
+    const result = renderPixels(pixels, sampleW, sampleH, {
+      ...opts,
+      channels: 3,
+      includeHtml: false,
+    });
+
+    if (opts.out) {
+      if (opts.out.endsWith('.sh')) {
+        const music = opts.song ? {
+          title: basename(opts.song).replace(/\.[^.]+$/, ''),
+          artist: '',
+          audioSource: resolve(opts.song),
+          startSec: opts.songStart,
+          durationSec: opts.songDur,
+        } : null;
+        const script = buildShellScript(result.ansi, {
+          name: basename(opts.image),
+          style: opts.style,
+          cols: result.cols,
+          rows: result.rows,
+          delayMs: opts.delay,
+          clearScreen: false,
+          music,
+        });
+        writeFileSync(opts.out, script, 'utf8');
+        chmodSync(opts.out, 0o755);
+        console.error(`Saved runnable top-to-bottom terminal script to ${opts.out} (${result.cols}x${result.rows})`);
+      } else if (opts.out.endsWith('.txt')) {
+        writeFileSync(opts.out, result.plain, 'utf8');
+        console.error(`Saved plain text art to ${opts.out} (${result.cols}x${result.rows})`);
+      } else {
+        writeFileSync(opts.out, result.ansi, 'utf8');
+        console.error(`Saved ANSI art to ${opts.out} (${result.cols}x${result.rows})`);
+      }
+    } else if (opts.cmd) {
+      console.log(buildOneLiner(result.ansi, opts.delay));
+    } else if (opts.delay > 0 && process.stdout.isTTY) {
+      process.stdout.write('\x1b[?25l');
+      const restore = () => process.stdout.write('\x1b[?25h\x1b[0m');
+      process.on('SIGINT', () => { restore(); process.exit(130); });
+      for (const line of result.ansiLines) {
+        process.stdout.write(line + '\n');
+        await sleep(opts.delay);
+      }
+      restore();
+    } else {
+      process.stdout.write(result.ansi);
+    }
+  } catch (err) {
+    console.error(`coolness: ${err.message}`);
+    process.exit(1);
+  }
+}

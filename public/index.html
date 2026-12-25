@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>coolness — White Dash Terminal Photo Studio</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">-</span>
+        <div class="brand-text">
+          <h1>coolness</h1>
+          <span class="brand-sub">White Dash Terminal Photo Studio</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="serverStatus" class="status-pill status-offline" title="Connection to local coolness server">
+          <span class="dot"></span>
+          <span class="status-label">Checking server…</span>
+        </span>
+        <button id="uploadBtnTop" class="btn btn-secondary" type="button">Upload Photo</button>
+        <button id="openTerminalBtn" class="btn btn-primary" type="button" disabled title="Opens your laptop terminal, plays your chosen song, and draws this photo with white dashes from top to bottom">
+          ▶ Draw in Laptop Terminal
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left Sidebar -->
+      <aside class="sidebar">
+        <!-- 1. Photo Source -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Photo Source</h2>
+            <span class="hint">Drop, pick, or Ctrl+V</span>
+          </div>
+
+          <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Upload a photo">
+            <input id="fileInput" type="file" accept="image/*,.heic,.heif" hidden />
+            <div id="dropEmpty" class="drop-empty">
+              <div class="drop-icon">⬆</div>
+              <div class="drop-title">Drop your photo here</div>
+              <div class="drop-sub">PNG, JPG, HEIC (iPhone), WebP · or paste</div>
+            </div>
+            <div id="dropPreview" class="drop-preview hidden">
+              <img id="sourceThumb" alt="Uploaded photo thumbnail" />
+              <div class="thumb-meta">
+                <div id="sourceName" class="thumb-name">photo.png</div>
+                <div id="sourceDims" class="thumb-dims">0 × 0 px</div>
+                <span class="thumb-change">Click or drop to replace</span>
+              </div>
+            </div>
+          </div>
+
+          <label class="toggle-row auto-term-row">
+            <input id="autoOpenTerminal" type="checkbox" checked />
+            <span>Auto-open laptop terminal on photo upload</span>
+          </label>
+
+          <div class="samples-row">
+            <span class="samples-label">Samples:</span>
+            <button class="chip" type="button" data-sample="portrait">Portrait</button>
+            <button class="chip" type="button" data-sample="sunset">Sunset</button>
+            <button class="chip" type="button" data-sample="aurora">Mountains</button>
+          </div>
+
+          <!-- Automatic Far-Photo Detection + Subject Zoom -->
+          <div class="sub-options">
+            <label class="toggle-row">
+              <input id="autoFarFixToggle" type="checkbox" checked />
+              <span>Auto-fix far photos only (leaves near photos untouched)</span>
+            </label>
+            <div id="farPhotoBadge" class="song-status">Waiting for photo…</div>
+
+            <div class="slider-field">
+              <div class="slider-head">
+                <label for="cropZoomSlider">Subject Zoom (Far Photos)</label>
+                <span id="cropZoomVal" class="val">1.0×</span>
+              </div>
+              <input id="cropZoomSlider" type="range" min="1" max="3" step="0.1" value="1" />
+            </div>
+            <div id="cropPanRow" class="hidden" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label for="cropXSlider">Focus X</label>
+                  <span id="cropXVal" class="val">50%</span>
+                </div>
+                <input id="cropXSlider" type="range" min="0" max="100" value="50" />
+              </div>
+              <div class="slider-field">
+                <div class="slider-head">
+                  <label for="cropYSlider">Focus Y</label>
+                  <span id="cropYVal" class="val">50%</span>
+                </div>
+                <input id="cropYSlider" type="range" min="0" max="100" value="50" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Instagram-Style Free Online Song Picker -->
+        <section class="panel music-panel">
+          <div class="panel-header">
+            <h2>♪ Add Favorite Song</h2>
+            <span class="hint">Free online · Insta-style</span>
+          </div>
+
+          <input id="audioFileInput" type="file" accept="audio/*" hidden />
+
+          <!-- Online Song Search Picker -->
+          <div id="musicPicker" class="music-picker">
+            <div class="music-search-row">
+              <input id="musicSearchInput" type="search" class="music-search" placeholder="Search any song or artist…" autocomplete="off" />
+              <button id="musicSearchBtn" class="btn btn-primary btn-sm" type="button">Search</button>
+              <button id="uploadSongBtn" class="btn btn-secondary btn-sm" type="button" title="Upload an audio file from your laptop">+ File</button>
+            </div>
+
+            <div class="samples-row">
+              <span class="samples-label">Explore:</span>
+              <button class="chip" type="button" data-search-song="The Weeknd">The Weeknd</button>
+              <button class="chip" type="button" data-search-song="Arijit Singh">Arijit</button>
+              <button class="chip" type="button" data-search-song="Coldplay">Coldplay</button>
+              <button class="chip" type="button" data-search-song="lofi chill">Lo-Fi</button>
+              <button class="chip" type="button" data-search-song="phonk">Phonk</button>
+            </div>
+
+            <div id="songSearchStatus" class="song-status hidden">Searching…</div>
+            <div id="localSongsList" class="local-songs hidden"></div>
+          </div>
+
+          <!-- Active Instagram-Style Song Sticker & Waveform Clip Trimmer -->
+          <div id="musicActive" class="music-active hidden">
+            <div class="song-card-head">
+              <div class="song-disc" id="songDisc" aria-hidden="true">♪</div>
+              <img id="songArtwork" class="song-artwork hidden" alt="Album artwork" />
+              <div class="song-inputs">
+                <input id="songTitleInput" class="song-title-input" type="text" placeholder="Song title" maxlength="60" />
+                <input id="songArtistInput" class="song-artist-input" type="text" placeholder="Artist name" maxlength="50" />
+              </div>
+              <button id="removeSongBtn" class="icon-btn" type="button" title="Remove song">✕</button>
+            </div>
+
+            <!-- Draggable Instagram-style waveform clip trimmer -->
+            <div class="waveform-wrap">
+              <div class="waveform-meta">
+                <span id="clipRangeLabel" class="val">0:00 – 0:15</span>
+                <div class="dur-pills">
+                  <button class="dur-pill active" type="button" data-dur="15">15s</button>
+                  <button class="dur-pill" type="button" data-dur="30">30s</button>
+                  <button class="dur-pill" type="button" data-dur="0">Full</button>
+                </div>
+              </div>
+
+              <div id="waveformBox" class="waveform-box" title="Drag or click to choose your favorite part of the song">
+                <div id="waveformBars" class="waveform-bars"></div>
+                <div id="clipWindow" class="clip-window">
+                  <div class="clip-playhead" id="clipPlayhead"></div>
+                </div>
+              </div>
+
+              <input id="clipStartSlider" type="range" min="0" max="15" step="0.5" value="0" aria-label="Favorite part start time" />
+            </div>
+
+            <div class="song-controls">
+              <button id="previewSongBtn" class="btn btn-primary btn-sm" type="button">▶ Preview Clip</button>
+              <button id="changeSongBtn" class="btn btn-secondary btn-sm" type="button">Change Song</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. White Dash Mode -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>White Dash Mode</h2>
+          </div>
+
+          <div class="segmented" role="radiogroup" aria-label="Color mode">
+            <button class="seg-btn active" type="button" data-color="mono">White Only</button>
+            <button class="seg-btn" type="button" data-color="truecolor">TrueColor</button>
+            <button class="seg-btn" type="button" data-color="256">256-Color</button>
+          </div>
+
+          <div class="style-grid" role="radiogroup" aria-label="Render style">
+            <button class="style-card active" type="button" data-style="dashes">
+              <span class="style-glyph">---</span>
+              <span class="style-name">White Dashes</span>
+              <span class="style-desc">Simple "-" only</span>
+            </button>
+            <button class="style-card" type="button" data-style="ascii">
+              <span class="style-glyph">@#*</span>
+              <span class="style-name">ASCII Art</span>
+              <span class="style-desc">Shaded characters</span>
+            </button>
+            <button class="style-card" type="button" data-style="blocks">
+              <span class="style-glyph">▀▄▀</span>
+              <span class="style-name">Pixel Blocks</span>
+              <span class="style-desc">2× half-blocks</span>
+            </button>
+            <button class="style-card" type="button" data-style="braille">
+              <span class="style-glyph">⣿⣷</span>
+              <span class="style-name">Braille Dots</span>
+              <span class="style-desc">Fine 2×4 dots</span>
+            </button>
+          </div>
+
+          <div id="dashOptions" class="sub-options">
+            <div class="field">
+              <label for="ditherSelect">White Dash Drawing Style</label>
+              <select id="ditherSelect">
+                <option value="portrait" selected>Portrait White "-" (Sharp Facial Features)</option>
+                <option value="contour">Clean Line Art White "-" (Contours)</option>
+                <option value="sketch">Fine Sketch White "-"</option>
+                <option value="atkinson">Classic White "-" (Atkinson Dither)</option>
+                <option value="floyd">Fine White "-" (Floyd–Steinberg)</option>
+                <option value="threshold">Simple Hard Threshold</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="dashStyleSelect">Dash Character</label>
+              <select id="dashStyleSelect">
+                <option value="strict" selected>Simple "-" only</option>
+                <option value="heavy">Heavy dash "━"</option>
+                <option value="strokes">White dash strokes (" ·-=━")</option>
+              </select>
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-head">
+                <label for="detailSlider">Facial Feature Detail</label>
+                <span id="detailVal" class="val">78</span>
+              </div>
+              <input id="detailSlider" type="range" min="0" max="100" value="78" />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-head">
+                <label for="thresholdSlider">Dash Density / Cutoff</label>
+                <span id="thresholdVal" class="val">112</span>
+              </div>
+              <input id="thresholdSlider" type="range" min="40" max="210" value="112" />
+            </div>
+          </div>
+
+          <div id="asciiOptions" class="sub-options hidden">
+            <div class="field">
+              <label for="asciiRampSelect">Character Ramp</label>
+              <select id="asciiRampSelect">
+                <option value="standard" selected>Standard ( .:-=+*#%@)</option>
+                <option value="detailed">Detailed (70-char)</option>
+                <option value="blocks">Shaded Blocks ( ░▒▓█)</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Top -> Bottom & Size -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2>Top → Bottom &amp; Size</h2>
+            <button id="resetTuningBtn" class="link-btn" type="button">Reset</button>
+          </div>
+
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="delaySlider">Top→Bottom Speed</label>
+              <span id="delayVal" class="val">20 ms/row</span>
+            </div>
+            <input id="delaySlider" type="range" min="0" max="80" step="5" value="20" />
+          </div>
+
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="widthSlider">Terminal Width (cols)</label>
+              <span id="widthVal" class="val">156</span>
+            </div>
+            <input id="widthSlider" type="range" min="60" max="240" step="4" value="156" />
+          </div>
+
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="brightnessSlider">Brightness</label>
+              <span id="brightnessVal" class="val">0</span>
+            </div>
+            <input id="brightnessSlider" type="range" min="-80" max="80" value="0" />
+          </div>
+
+          <div class="slider-field">
+            <div class="slider-head">
+              <label for="contrastSlider">Contrast</label>
+              <span id="contrastVal" class="val">10</span>
+            </div>
+            <input id="contrastSlider" type="range" min="-80" max="80" value="10" />
+          </div>
+
+          <label class="toggle-row">
+            <input id="invertToggle" type="checkbox" />
+            <span>Invert light / dark</span>
+          </label>
+        </section>
+      </aside>
+
+      <!-- Right Stage: Live Terminal Preview + Music Sticker + Command Dock -->
+      <section class="stage">
+        <div class="terminal-window">
+          <div class="terminal-chrome">
+            <div class="window-dots" aria-hidden="true">
+              <span class="wdot red"></span>
+              <span class="wdot yellow"></span>
+              <span class="wdot green"></span>
+            </div>
+            <div id="termTitle" class="terminal-title">laptop terminal — white '-' · top → bottom</div>
+            <div class="terminal-tools">
+              <button id="replayBtn" class="tool-btn" type="button" title="Replay top-to-bottom drawing animation (with song if attached)">↻ Replay Top→Bottom</button>
+              <button id="compareBtn" class="tool-btn" type="button" title="Toggle original photo overlay">Compare</button>
+              <button id="zoomOutBtn" class="tool-btn" type="button" title="Zoom out">−</button>
+              <button id="zoomFitBtn" class="tool-btn" type="button" title="Fit to viewport">Fit</button>
+              <button id="zoomInBtn" class="tool-btn" type="button" title="Zoom in">+</button>
+            </div>
+          </div>
+
+          <div id="terminalViewport" class="terminal-viewport">
+            <pre id="terminalOutput" class="terminal-art style-dashes" aria-live="polite"></pre>
+            <img id="compareOverlay" class="compare-overlay hidden" alt="Original photo comparison" />
+          </div>
+
+          <!-- Instagram-style monochrome Now Playing bar inside the terminal -->
+          <div id="termMusicBar" class="term-music-bar hidden">
+            <div class="eq-bars" id="termEqBars" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <div class="term-music-text">
+              <span class="term-music-note">♪</span>
+              <strong id="termMusicTitle">Song Title</strong>
+              <span id="termMusicArtist" class="term-music-artist"></span>
+            </div>
+            <span id="termMusicRange" class="term-music-range">0:00 – 0:15</span>
+            <button id="termMusicToggle" class="tool-btn" type="button">▶ Play</button>
+          </div>
+        </div>
+
+        <div class="command-dock">
+          <div class="dock-header">
+            <div class="cmd-tabs" role="tablist">
+              <button class="cmd-tab active" type="button" data-tab="curl">Short Laptop Command</button>
+              <button class="cmd-tab" type="button" data-tab="oneliner">Self-Contained One-Liner</button>
+              <button class="cmd-tab" type="button" data-tab="cli">CLI Command</button>
+              <button class="cmd-tab" type="button" data-tab="script">Shell Script</button>
+            </div>
+            <div id="cmdStats" class="cmd-stats">Ready</div>
+          </div>
+
+          <div class="cmd-box-row">
+            <pre id="commandPreview" class="cmd-code">Loading…</pre>
+            <div class="cmd-actions">
+              <button id="copyCmdBtn" class="btn btn-primary" type="button">Copy Command</button>
+              <button id="downloadShBtn" class="btn btn-secondary" type="button">Download .sh</button>
+              <button id="downloadTxtBtn" class="btn btn-secondary" type="button">Save .txt</button>
+            </div>
+          </div>
+          <div id="cmdHint" class="cmd-hint">
+            Paste into your laptop terminal to draw this photo with white "-" dashes from top to bottom (with your song!).
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <audio id="audioPlayer" preload="auto"></audio>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

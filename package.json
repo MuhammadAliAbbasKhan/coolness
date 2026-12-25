@@ -1,0 +1,13 @@
+{
+  "name": "coolness",
+  "version": "1.0.0",
+  "description": "Turn any photo into an exact terminal art render (- dashes, ASCII, truecolor pixel blocks, or Braille) with a Web UI, one-liner terminal commands, and CLI.",
+  "type": "module",
+  "bin": {
+    "coolness": "./bin/coolness"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "ui": "node server.mjs"
+  }
+}
